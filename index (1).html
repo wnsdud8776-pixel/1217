@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>어디로 놀러 갈까? 지하철 랜덤 도착역</title>
+<style>
+  :root{
+    --l1:#0052A4;   /* 수도권 1호선 */
+    --bd:#F5A200;   /* 수인분당선 */
+    --l2:#00A84D;   /* 서울 2호선 */
+    --c:#0052A4;
+    --bg:#14171c; --panel:#1d2128; --text:#f3f5f7; --mute:#8a929c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;min-height:100vh;display:flex;justify-content:center;padding:24px 14px}
+  .wrap{width:100%;max-width:880px}
+  h1{font-size:20px;font-weight:800;margin-bottom:4px}
+  .sub{color:var(--mute);font-size:13px;margin-bottom:18px}
+
+  /* 전동차 도어 위 안내 디스플레이 */
+  .board{background:var(--panel);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px #0008}
+  .head{display:flex;align-items:center;gap:14px;padding:14px 18px;background:var(--c);transition:background .3s}
+  .badge{width:44px;height:44px;border-radius:50%;background:#fff;color:var(--c);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;flex:none;transition:color .3s}
+  .badge.small{font-size:11px;letter-spacing:-1px;line-height:1.1;text-align:center;word-break:keep-all;padding:4px}
+  .linename{font-size:18px;font-weight:800}
+  .dir{margin-left:auto;font-size:13px;opacity:.9}
+
+  .strip{position:relative;height:150px;overflow:hidden;background:#fff;color:#222}
+  .track{position:absolute;left:0;top:0;height:100%;display:flex;align-items:flex-start;will-change:transform}
+  .st{width:84px;flex:none;position:relative;height:100%}
+  .st::before{content:"";position:absolute;top:44px;left:0;right:0;height:12px;background:var(--c);transition:background .3s}
+  .st.passed::before{background:#c4c8cd}
+  .st .dot{position:absolute;top:36px;left:50%;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#fff;border:6px solid var(--c);z-index:2;transition:border-color .3s}
+  .st.passed .dot{border-color:#b9bdc3}
+  .st.on .dot{background:var(--c);transform:scale(1.25)}
+  .st .nm{position:absolute;top:80px;left:50%;transform:translateX(-50%) rotate(0);width:80px;text-align:center;font-size:13px;font-weight:700;line-height:1.2;word-break:keep-all}
+  .st.passed .nm{color:#9aa0a8}
+  .st.on .nm{color:var(--c);font-size:15px;font-weight:900}
+  .pointer{position:absolute;left:50%;top:0;bottom:0;width:0;pointer-events:none;z-index:3}
+  .pointer::after{content:"▼";position:absolute;top:6px;left:-10px;font-size:20px;color:#e53935}
+  .fade{position:absolute;top:0;bottom:0;width:60px;z-index:4;pointer-events:none}
+  .fade.l{left:0;background:linear-gradient(90deg,#fff,#fff0)}
+  .fade.r{right:0;background:linear-gradient(-90deg,#fff,#fff0)}
+
+  .info{padding:22px 18px 8px;text-align:center}
+  .lbl{font-size:13px;color:var(--mute);margin-bottom:6px}
+  .result{font-size:clamp(34px,9vw,58px);font-weight:900;letter-spacing:-1px;min-height:1.2em}
+  .result small{font-size:.4em;font-weight:700;margin-left:6px;color:var(--mute)}
+  .msg{margin:8px 0 20px;font-size:14px;color:var(--mute);min-height:1.4em}
+  .btns{padding:0 18px 22px;display:flex;justify-content:center}
+  button{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:999px;padding:14px 34px;color:#fff;background:var(--c);cursor:pointer;transition:transform .1s,background .3s}
+  button:active{transform:scale(.96)}
+  button:disabled{opacity:.5;cursor:default}
+
+  .lines{display:flex;gap:10px;margin-top:16px;justify-content:center;flex-wrap:wrap}
+  .chip{display:flex;align-items:center;gap:8px;background:var(--panel);padding:8px 14px;border-radius:999px;font-size:13px;color:var(--mute);border:2px solid transparent;transition:.2s}
+  .chip i{width:22px;height:22px;border-radius:50%;display:inline-block}
+  .chip.active{color:var(--text);border-color:var(--cc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🚇 어디로 놀러 갈까?</h1>
+  <p class="sub">1호선 · 수인분당선 · 2호선 중 하나를 랜덤으로 골라 도착역을 정해드려요</p>
+
+  <div class="board" id="board">
+    <div class="head">
+      <div class="badge" id="badge">?</div>
+      <div class="linename" id="lineName">노선 선택 대기 중</div>
+      <div class="dir" id="dir"></div>
+    </div>
+    <div class="strip">
+      <div class="track" id="track"></div>
+      <div class="pointer"></div>
+      <div class="fade l"></div><div class="fade r"></div>
+    </div>
+    <div class="info">
+      <div class="lbl" id="lbl">오늘의 도착역은?</div>
+      <div class="result" id="result">?</div>
+      <div class="msg" id="msg">출발 버튼을 눌러보세요!</div>
+    </div>
+    <div class="btns"><button id="go">출발!</button></div>
+  </div>
+
+  <div class="lines" id="chips"></div>
+</div>
+
+<script>
+const LINES = [
+  {id:'1', name:'1호선', badge:'1', color:'#0052A4', stations:'소요산,동두천,보산,동두천중앙,지행,덕정,덕계,양주,녹양,가능,의정부,회룡,망월사,도봉산,도봉,방학,창동,녹천,월계,광운대,석계,신이문,외대앞,회기,청량리,제기동,신설동,동묘앞,동대문,종로5가,종로3가,종각,시청,서울역,남영,용산,노량진,대방,신길,영등포,신도림,구로,가산디지털단지,독산,금천구청,석수,관악,안양,명학,금정,군포,당정,의왕,성균관대,화서,수원,세류,병점,세마,오산대,오산,진위,송탄,서정리,평택지제,평택,성환,직산,두정,천안'.split(',')},
+  {id:'bd', name:'수인분당선', badge:"수인 분당", color:'#F5A200', stations:'청량리,왕십리,서울숲,압구정로데오,강남구청,선정릉,선릉,한티,도곡,구룡,개포동,대모산입구,수서,복정,가천대,태평,모란,야탑,이매,서현,수내,정자,미금,오리,죽전,보정,구성,신갈,기흥,상갈,청명,영통,망포,매탄권선,수원시청,매교,수원,고색,오목천,어천,야목,사리,한대앞,중앙,고잔,초지,안산,신길온천,정왕,오이도,달월,월곶,소래포구,인천논현,호구포,남동인더스파크,원인재,연수,송도,인하대,숭의,신포,인천'.split(',')},
+  {id:'2', name:'2호선', badge:'2', color:'#00A84D', stations:'시청,을지로입구,을지로3가,을지로4가,동대문역사문화공원,신당,상왕십리,왕십리,한양대,뚝섬,성수,건대입구,구의,강변,잠실나루,잠실,잠실새내,종합운동장,삼성,선릉,역삼,강남,교대,서초,방배,사당,낙성대,서울대입구,봉천,신림,신대방,구로디지털단지,대림,신도림,문래,영등포구청,당산,합정,홍대입구,신촌,이대,아현,충정로'.split(','), loop:true}
+];
+const $ = id => document.getElementById(id);
+const rnd = n => Math.floor(Math.random()*n);
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const ST_W = 84;
+let busy = false;
+
+// 하단 노선 칩
+LINES.forEach(l=>{
+  const d=document.createElement('div'); d.className='chip'; d.id='chip-'+l.id; d.style.setProperty('--cc',l.color);
+  d.innerHTML=`<i style="background:${l.color}"></i>${l.name}`; $('chips').appendChild(d);
+});
+
+function setLine(l){
+  document.documentElement.style.setProperty('--c', l.color);
+  const b=$('badge'); b.textContent=l.badge; b.classList.toggle('small', l.badge.length>2);
+  $('lineName').textContent=l.name;
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  $('chip-'+l.id).classList.add('active');
+}
+
+function buildTrack(l){
+  const t=$('track'); t.innerHTML='';
+  l.stations.forEach(s=>{
+    const e=document.createElement('div'); e.className='st';
+    e.innerHTML=`<div class="dot"></div><div class="nm">${s}</div>`; t.appendChild(e);
+  });
+  t.style.width=l.stations.length*ST_W+'px';
+  return [...t.children];
+}
+
+function center(i){
+  const w=$('track').parentElement.clientWidth;
+  return w/2 - (i+0.5)*ST_W;
+}
+
+async function run(){
+  if(busy) return; busy=true; $('go').disabled=true;
+  $('result').textContent='?'; $('lbl').textContent='열차 탐색 중…'; $('msg').textContent='';
+  $('dir').textContent='';
+
+  // 1) 노선 랜덤 선택 (슬롯처럼 빠르게 돌다가 정지)
+  const pick = rnd(LINES.length);
+  let k = rnd(LINES.length);
+  for(let i=0;i<14;i++){ setLine(LINES[k%LINES.length]); k++; await sleep(80+i*18); }
+  const line = LINES[pick]; setLine(line);
+  $('lineName').textContent=line.name;
+  await sleep(500);
+
+  // 2) 도착역 랜덤 선택 → 트랙이 흘러가며 감속 정지
+  const els = buildTrack(line), track=$('track');
+  const n = line.stations.length;
+  const target = rnd(n);
+  const startIdx = target > n/2 ? rnd(Math.max(1,Math.floor(n/4))) : Math.min(n-1,target+Math.floor(n/3));
+  track.style.transition='none'; track.style.transform=`translateX(${center(startIdx)}px)`;
+  els.forEach((e,i)=>e.classList.toggle('passed', i<startIdx));
+  $('dir').textContent=`${line.stations[0]} ↔ ${line.stations[n-1]}`;
+  await sleep(300);
+
+  const dur = 4200;
+  track.style.transition=`transform ${dur}ms cubic-bezier(.12,.6,.1,1)`;
+  track.style.transform=`translateX(${center(target)}px)`;
+  const from=startIdx, dirn = target>=from?1:-1;
+  const t0=performance.now();
+  (function tick(){
+    const p=Math.min(1,(performance.now()-t0)/dur);
+    const eased = 1-Math.pow(1-p,3); // 근사
+    const cur = Math.round(from+(target-from)*eased);
+    els.forEach((e,i)=>{ e.classList.toggle('passed', dirn>0 ? i<cur : i>cur); e.classList.toggle('on', i===cur&&p<1); });
+    $('result').textContent=line.stations[cur];
+    if(p<1) requestAnimationFrame(tick);
+  })();
+  await sleep(dur+100);
+
+  els.forEach((e,i)=>{ e.classList.toggle('passed', dirn>0? i<target : i>target); e.classList.toggle('on', i===target); });
+  const name=line.stations[target];
+  $('lbl').textContent='이번 역은';
+  $('result').innerHTML=`${name}<small>역</small>`;
+  $('msg').textContent=`${line.name} ${name}역으로 놀러 가요! 🎉`;
+  $('go').textContent='다시 뽑기'; $('go').disabled=false; busy=false;
+}
+$('go').addEventListener('click',run);
+setLine(LINES[0]); $('chip-1').classList.remove('active');
+$('badge').textContent='?'; $('lineName').textContent='노선 선택 대기 중';
+</script>
+</body>
+</html>
